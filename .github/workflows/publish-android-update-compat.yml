@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'update-compat-build/**'
+      - 'aznavrail-updates/**'
+      - 'aznavrail-updates-play/**'
       - '.github/workflows/publish-android-update-compat.yml'
   release:
     types: [published]
@@ -23,7 +25,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Resolve stable source tag
+      - name: Resolve immutable source revision
         id: tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -32,10 +34,12 @@ jobs:
         run: |
           set -euo pipefail
           tag="$EVENT_TAG"
-          if [[ -z "$tag" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            tag="$GITHUB_SHA"
+          elif [[ -z "$tag" ]]; then
             tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')
           fi
-          [[ "$tag" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)*$ ]]
+          [[ "$tag" =~ ^([0-9]+\.[0-9]+(\.[0-9]+)*|[0-9a-f]{40})$ ]]
           echo "version=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
@@ -48,7 +52,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build and test unchanged tagged sources
+      - name: Build and test immutable source revision
         env:
           UPDATE_VERSION: ${{ steps.tag.outputs.version }}
         shell: bash

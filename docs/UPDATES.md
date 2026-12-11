@@ -4,9 +4,22 @@ Use the optional `com.github.HereLiesAz.AzNavRail:aznavrail-updates` artifact at
 
 Call `AzUpdateChecker.check(this, "HereLiesAz/YourRepo")` after activity creation. For a settings action call it with `manual = true`. Import `com.hereliesaz.aznavrail.updates.AzUpdateChecker`.
 
-GitHub installs query stable releases and prioritize the release workflow's versionCode. Debug builds and unrelated stores are ignored. Automatic checks are throttled for six hours. A skipped version can still be checked manually. The dialog opens the official release page rather than downloading an APK.
+GitHub installs query the 30 most recent releases, consider stable releases with an APK, recognize exact build identities from rolling and patch-grouped releases, and prioritize the release workflow's versionCode. Debug builds and unrelated stores are ignored. Automatic checks are throttled for six hours. A skipped version can still be checked manually. The dialog opens the official release page rather than downloading an APK.
 
 For Google Play builds add `com.github.HereLiesAz.AzNavRail:aznavrail-updates-play` through `playImplementation` (or the actual Play-only configuration). Pass `playSource = AzPlayUpdates` from the Play source set, importing `com.hereliesaz.aznavrail.updates.play.AzPlayUpdates`. The adapter queries actual Play update availability. Without it no offer is shown; GitHub is never substituted for Play. The core artifact has no Play dependency.
+
+## Existing update UI
+
+Apps that already present their own update dialog, settings status, consent or snooze policy
+should call `AzUpdateChecker.query(context, "HereLiesAz/YourRepo", playSource = ...)`
+and handle its callback instead of invoking `check` as well. The callback runs once on
+the main thread. `AzUpdateResult.Available` supplies the channel, exact version, release
+notes and official URL. `UpToDate`, `Failed` and `Skipped` are distinct; a failed check
+must never be presented as current. The caller owns throttling and presentation. Use
+`AzUpdateChecker.channel(context)` for channel labels without making a network request.
+The existing `AzPlayUpdates` adapter also implements `AzPlayUpdateQuery` for the headless API.
+Debug checks remain disabled unless an existing explicit debug flow opts in using `allowDebug`.
+Do not call both APIs for one check.
 
 ## Reliable artifact repository
 
@@ -16,4 +29,4 @@ In Gradle settings, add a Maven repository for that URL with an exclusive conten
 
 ## Older Android toolchains
 
-The optional `aznavrail-updates-compat` and `aznavrail-updates-play-compat` artifacts are built from the exact same numeric release tag, including 12.5, using Kotlin 1.9.24, AGP 8.7.3, compile SDK 35 and Java 8 bytecode. They retain minSdk 24 and the same public package/API; use these coordinates instead of (not alongside) the normal modules in older consumers. Add the two compatibility module names to the repository content filter. The Play compatibility module depends on the core compatibility module, not the modern one. These separately published coordinates do not replace or mutate an existing release.
+The optional `aznavrail-updates-compat` and `aznavrail-updates-play-compat` artifacts are built from the exact same numeric release tag or full development commit SHA, including 12.5, using Kotlin 1.9.24, AGP 8.7.3, compile SDK 35 and Java 8 bytecode. They retain minSdk 24 and the same public package/API; use these coordinates instead of (not alongside) the normal modules in older consumers. Add the two compatibility module names to the repository content filter. The Play compatibility module depends on the core compatibility module, not the modern one. These separately published coordinates do not replace or mutate an existing release.
