@@ -1,0 +1,96 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.github.HereLiesAz.AzNavRail",
+    "module": "aznavrail-updates-compat",
+    "version": "7052fedf07d3235b74c4848ab5284031393c6d5b",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.9"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "1.9.24"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "aznavrail-updates-compat-7052fedf07d3235b74c4848ab5284031393c6d5b.aar",
+          "url": "aznavrail-updates-compat-7052fedf07d3235b74c4848ab5284031393c6d5b.aar",
+          "size": 40331,
+          "sha512": "24ad4fd3db68ecbc0a2c1e8e3935b746d5c88cf10d167bb3a8506f7a0986ad79f664669804753202a5506953afd6f311d0b67ef207f2f222ef4901b6e6416c91",
+          "sha256": "a4afb33a18f8345813e225fadfdbd95aff41704dd201852c146ea0a8a36129c4",
+          "sha1": "59ee21cc9018c5977b57dee8ee720fda5e6f3789",
+          "md5": "cc54c84a8b6faead3c770fdf21978882"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "1.9.24"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "aznavrail-updates-compat-7052fedf07d3235b74c4848ab5284031393c6d5b.aar",
+          "url": "aznavrail-updates-compat-7052fedf07d3235b74c4848ab5284031393c6d5b.aar",
+          "size": 40331,
+          "sha512": "24ad4fd3db68ecbc0a2c1e8e3935b746d5c88cf10d167bb3a8506f7a0986ad79f664669804753202a5506953afd6f311d0b67ef207f2f222ef4901b6e6416c91",
+          "sha256": "a4afb33a18f8345813e225fadfdbd95aff41704dd201852c146ea0a8a36129c4",
+          "sha1": "59ee21cc9018c5977b57dee8ee720fda5e6f3789",
+          "md5": "cc54c84a8b6faead3c770fdf21978882"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "aznavrail-updates-compat-7052fedf07d3235b74c4848ab5284031393c6d5b-sources.jar",
+          "url": "aznavrail-updates-compat-7052fedf07d3235b74c4848ab5284031393c6d5b-sources.jar",
+          "size": 6317,
+          "sha512": "b133545653c5f3c91f92e1b5cd27cf46fd7f82253ebfb52fd75f88a17feb44936e19b178a3fc267934f8915bea710e5ae30b4c3ff00c96e5fb78af53cbc3143c",
+          "sha256": "85d3151fcf979dda36b6a7b3207cd94b87c716d5f7f0e4928454cbde170b103f",
+          "sha1": "5b228c24c9b6b647333d52b6a76649a6445e1d2b",
+          "md5": "2e00905c93c17c9f710b5209df0b7df0"
+        }
+      ]
+    }
+  ]
+}
