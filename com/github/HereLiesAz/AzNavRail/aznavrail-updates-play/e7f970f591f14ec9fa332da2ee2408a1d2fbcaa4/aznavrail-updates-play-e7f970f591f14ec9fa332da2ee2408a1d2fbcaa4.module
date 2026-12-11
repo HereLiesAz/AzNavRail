@@ -1,0 +1,117 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.github.HereLiesAz.AzNavRail",
+    "module": "aznavrail-updates-play",
+    "version": "e7f970f591f14ec9fa332da2ee2408a1d2fbcaa4",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.6.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "com.github.HereLiesAz.AzNavRail",
+          "module": "aznavrail-updates",
+          "version": {
+            "requires": "e7f970f591f14ec9fa332da2ee2408a1d2fbcaa4"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "aznavrail-updates-play-e7f970f591f14ec9fa332da2ee2408a1d2fbcaa4.aar",
+          "url": "aznavrail-updates-play-e7f970f591f14ec9fa332da2ee2408a1d2fbcaa4.aar",
+          "size": 4075,
+          "sha512": "c333bf57e12eb65aabda1fd04e008aea9ea49ac360e723f0613f6a2fa03b7b6b1ccdf90fa2fcc665e9c06fade22cda7303231db52f8a0a25393bb11d1d46952a",
+          "sha256": "08cef423762298d584a395e2568df5716d5f334f0bf378f3e4d2203c1d7c1c68",
+          "sha1": "82f17b1e7eba0491f39d8d0a7fd5dbeab629a25a",
+          "md5": "e088b5e2385d19e4e0c571a869bc8909"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "com.google.android.play",
+          "module": "app-update",
+          "version": {
+            "requires": "2.1.0"
+          }
+        },
+        {
+          "group": "com.github.HereLiesAz.AzNavRail",
+          "module": "aznavrail-updates",
+          "version": {
+            "requires": "e7f970f591f14ec9fa332da2ee2408a1d2fbcaa4"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "aznavrail-updates-play-e7f970f591f14ec9fa332da2ee2408a1d2fbcaa4.aar",
+          "url": "aznavrail-updates-play-e7f970f591f14ec9fa332da2ee2408a1d2fbcaa4.aar",
+          "size": 4075,
+          "sha512": "c333bf57e12eb65aabda1fd04e008aea9ea49ac360e723f0613f6a2fa03b7b6b1ccdf90fa2fcc665e9c06fade22cda7303231db52f8a0a25393bb11d1d46952a",
+          "sha256": "08cef423762298d584a395e2568df5716d5f334f0bf378f3e4d2203c1d7c1c68",
+          "sha1": "82f17b1e7eba0491f39d8d0a7fd5dbeab629a25a",
+          "md5": "e088b5e2385d19e4e0c571a869bc8909"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "aznavrail-updates-play-e7f970f591f14ec9fa332da2ee2408a1d2fbcaa4-sources.jar",
+          "url": "aznavrail-updates-play-e7f970f591f14ec9fa332da2ee2408a1d2fbcaa4-sources.jar",
+          "size": 1748,
+          "sha512": "1e795875149f19d19b68328aaf42f3a0ee8ff9a36b3ab999887502a97ff75a5f9d917adaa836010c256de51ab7e221f74b4f5e215044dd8f4bbaf6f9f4fd5b66",
+          "sha256": "d74d48003b1b110122556eb5df10d0078667a3d9e99b555289100745f994831c",
+          "sha1": "3a0085cbbe69155746ed062a236ccefdb1ae857b",
+          "md5": "3a02127930c9f7741d919cc150e11785"
+        }
+      ]
+    }
+  ]
+}
