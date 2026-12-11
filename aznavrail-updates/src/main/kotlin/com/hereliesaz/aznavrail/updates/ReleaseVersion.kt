@@ -8,13 +8,17 @@ internal object ReleaseVersion {
 
     private val grouped = Regex("""(?m)^- ([0-9]+(?:\.[0-9]+){3})\s*$""")
     private val rolling = Regex("""latest-release-v([0-9]+(?:\.[0-9]+)*)""")
+    private val rollingDebug = Regex("""latest-debug-v([0-9]+(?:\.[0-9]+)*)""")
+    private val exactApkVersion = Regex("""(?<![0-9.])([0-9]+(?:\.[0-9]+){3})(?![0-9.])""")
 
     data class Candidate(val name: String, val code: Long?)
 
     /** Resolve exact builds on rolling or grouped releases; ignore unrelated dependency versions. */
-    fun candidate(tag: String, body: String): Candidate? {
+    fun candidate(tag: String, body: String, apkNames: List<String> = emptyList(), includePrereleases: Boolean = false): Candidate? {
         val tagName = tag.removePrefix("v").removePrefix("V")
-        val prefix = rolling.matchEntire(tag)?.groupValues?.get(1) ?: tagName
+        val debug = rollingDebug.matchEntire(tag)
+        if (debug != null && !includePrereleases) return null
+        val prefix = rolling.matchEntire(tag)?.groupValues?.get(1) ?: debug?.groupValues?.get(1) ?: tagName
         val names = mutableListOf<String>()
         if (numeric.matches(tag)) names.add(tagName)
         build.findAll(body).map { it.groupValues[1] }.filter {
@@ -23,6 +27,12 @@ internal object ReleaseVersion {
         grouped.findAll(body).map { it.groupValues[1] }.filter {
             it == prefix || it.startsWith("$prefix.")
         }.forEach { names.add(it) }
+        // Only APK asset versions on this tag's line count; desktop assets and dependency
+        // versions in arbitrary release notes cannot produce an Android offer.
+        apkNames.filter { it.endsWith(".apk", ignoreCase = true) }
+            .flatMap { name -> exactApkVersion.findAll(name).map { it.groupValues[1] }.toList() }
+            .filter { it == prefix || it.startsWith("$prefix.") }
+            .forEach { names.add(it) }
         val remoteCode = code.findAll(body).mapNotNull { it.groupValues[1].toLongOrNull() }.maxOrNull()
         val name = names.maxWithOrNull(Comparator { a, b -> compare(a, b) ?: 0 })
             ?: if (remoteCode != null && rolling.matches(tag)) prefix else return null
@@ -32,8 +42,11 @@ internal object ReleaseVersion {
     /** Prefer versionCode when published, otherwise use the highest exact numeric build. */
     fun newer(tag: String, body: String, installedName: String?, installedCode: Long): Boolean {
         val remote = candidate(tag, body) ?: return false
-        return remote.code?.let { it > installedCode } ?: (compare(remote.name, installedName ?: "") == 1)
+        return newer(remote, installedName, installedCode)
     }
+
+    fun newer(remote: Candidate, installedName: String?, installedCode: Long): Boolean =
+        remote.code?.let { it > installedCode } ?: (compare(remote.name, installedName ?: "") == 1)
 
     /** Prefer the highest code when both releases report one, else their exact version identity. */
     fun preferred(a: Candidate, b: Candidate): Boolean =

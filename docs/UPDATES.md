@@ -21,6 +21,14 @@ The existing `AzPlayUpdates` adapter also implements `AzPlayUpdateQuery` for the
 Debug checks remain disabled unless an existing explicit debug flow opts in using `allowDebug`.
 Do not call both APIs for one check.
 
+For apps that intentionally ship GitHub prereleases or CI-built debug APKs, call
+`checkPublishedGitHubBuild` only when the existing build configuration identifies a published
+APK with an exact four-part installed version. It checks GitHub APK assets including rolling
+debug tags and never checks Play or other stores. Existing headless UIs can opt into
+`includePrereleases` and `allowDebug` under the same publication gate. Locally built debug
+APKs retain the default suppression; a versioned filename alone is not sufficient evidence
+that the installed APK declares that version.
+
 ## Reliable artifact repository
 
 The dedicated `Publish Android update libraries` workflow tests and publishes both standalone modules into the public Maven repository at `https://raw.githubusercontent.com/HereLiesAz/AzNavRail/update-maven/`. Use a successfully published numeric release tag (for example, `12.5`) as the version, or a full source commit SHA for development builds. The workflow publishes stable numeric release tags and backfills the latest stable tag when main is published. The publication branch retains previous versions. This avoids requiring consumers to trigger an on-demand JitPack build. Existing navigation artifacts and JitPack coordinates are unchanged.

@@ -88,6 +88,7 @@ object AzUpdateChecker {
         repository: String,
         playSource: AzPlayUpdateQuery? = null,
         allowDebug: Boolean = false,
+        includePrereleases: Boolean = false,
         callback: (AzUpdateResult) -> Unit,
     ) {
         require(repositoryPattern.matches(repository) && repository.split('/').none { it == "." || it == ".." })
@@ -121,11 +122,11 @@ object AzUpdateChecker {
                     finish(AzUpdateResult.Failed(source, "Could not check Google Play"))
                 }
             }
-            AzUpdateChannel.GITHUB -> executor.execute { finish(queryGitHub(app, repository)) }
+            AzUpdateChannel.GITHUB -> executor.execute { finish(queryGitHub(app, repository, includePrereleases)) }
         }
     }
 
-    private fun queryGitHub(context: Context, repository: String): AzUpdateResult {
+    private fun queryGitHub(context: Context, repository: String, includePrereleases: Boolean): AzUpdateResult {
         val channel = AzUpdateChannel.GITHUB
         return try {
             @Suppress("DEPRECATION")
@@ -148,15 +149,17 @@ object AzUpdateChecker {
                 var offer: AzUpdateResult.Available? = null
                 for (i in 0 until releases.length()) {
                     val release = releases.optJSONObject(i) ?: continue
-                    if (release.optBoolean("draft") || release.optBoolean("prerelease")) continue
+                    if (release.optBoolean("draft") || (!includePrereleases && release.optBoolean("prerelease"))) continue
                     val assets = release.optJSONArray("assets") ?: continue
-                    if ((0 until assets.length()).none { assets.optJSONObject(it)?.optString("name")?.endsWith(".apk", ignoreCase = true) == true }) continue
+                    val apkNames = (0 until assets.length()).mapNotNull { assets.optJSONObject(it)?.optString("name") }
+                        .filter { it.endsWith(".apk", ignoreCase = true) }
+                    if (apkNames.isEmpty()) continue
                     val tag = release.optString("tag_name")
                     val notes = release.optString("body")
-                    val candidate = ReleaseVersion.candidate(tag, notes) ?: continue
+                    val candidate = ReleaseVersion.candidate(tag, notes, apkNames, includePrereleases) ?: continue
                     val url = release.optString("html_url")
                     if (!url.startsWith("https://github.com/$repository/releases/", ignoreCase = true)) continue
-                    if (!ReleaseVersion.newer(tag, notes, info.versionName, installedCode)) continue
+                    if (!ReleaseVersion.newer(candidate, info.versionName, installedCode)) continue
                     if (best == null || ReleaseVersion.preferred(candidate, best)) {
                         best = candidate
                         offer = AzUpdateResult.Available(channel, AzUpdateOffer(candidate.name, notes), url)
@@ -177,10 +180,30 @@ object AzUpdateChecker {
     @JvmStatic
     @JvmOverloads
     fun check(activity: Activity, repository: String, manual: Boolean = false, playSource: AzPlayUpdateSource? = null) {
+        presentCheck(activity, repository, manual, playSource, publishedBuild = false)
+    }
+
+    /**
+     * For explicitly configured GitHub-distributed builds, including release-workflow debug
+     * APKs and prereleases. Only call for a published, exact four-part APK version; callers
+     * must gate this with their publication build flag, not just BuildConfig.DEBUG.
+     * Play and unrelated stores remain untouched.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun checkPublishedGitHubBuild(activity: Activity, repository: String, manual: Boolean = false) {
+        @Suppress("DEPRECATION")
+        val name = try { activity.packageManager.getPackageInfo(activity.packageName, 0).versionName } catch (_: Exception) { return }
+        if (name == null || !Regex("""[0-9]+(?:\.[0-9]+){3}""").matches(name)) return
+        presentCheck(activity, repository, manual, null, publishedBuild = true)
+    }
+
+    private fun presentCheck(activity: Activity, repository: String, manual: Boolean, playSource: AzPlayUpdateSource?, publishedBuild: Boolean) {
         require(repositoryPattern.matches(repository) && repository.split('/').none { it == "." || it == ".." })
-        if (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) return
+        if (!publishedBuild && activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) return
         val installer = try { installer(activity) } catch (_: Exception) { return }
         val source = channelOf(installer)
+        if (publishedBuild && source != AzUpdateChannel.GITHUB) return
         if (source == AzUpdateChannel.OTHER || (source == AzUpdateChannel.PLAY && playSource == null)) return
         val prefs = activity.getSharedPreferences("az_update_checks", Context.MODE_PRIVATE)
         val key = "$repository:$installer"
@@ -198,7 +221,7 @@ object AzUpdateChecker {
                 }
             }
         }
-        query(activity, repository, adapter) { result ->
+        query(activity, repository, adapter, allowDebug = publishedBuild, includePrereleases = publishedBuild) { result ->
             if (result !is AzUpdateResult.Available || activity.isFinishing || activity.isDestroyed) return@query
             val offer = result.offer
             if (!manual && prefs.getString("$key:dismissed", null) == offer.version) return@query

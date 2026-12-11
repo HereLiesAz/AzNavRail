@@ -34,6 +34,20 @@ class ReleaseVersionTest {
         assertNull(ReleaseVersion.candidate("latest-debug-v1.48", body))
     }
 
+    @Test fun publishedDebugAndPrereleaseAssetsRequireExplicitOptIn() {
+        val apks = listOf("MagNom-1.3.0.144-debug.apk", "MagNom-1.3.0.152-debug.apk", "unrelated-9.9.9.999.apk", "MagNom-1.3.0.999.msi")
+        assertNull(ReleaseVersion.candidate("latest-debug-v1.3", "", apks))
+        val candidate = ReleaseVersion.candidate("latest-debug-v1.3", "", apks, includePrereleases = true)
+        assertEquals(ReleaseVersion.Candidate("1.3.0.152", null), candidate)
+        assertTrue(ReleaseVersion.newer(requireNotNull(candidate), "1.3.0.151", 200))
+        assertFalse(ReleaseVersion.newer(candidate, "1.3.0.152", 200))
+        assertEquals("0.4.0.264", ReleaseVersion.candidate("v0.4", "", listOf(
+            "ExtrusionExtraction-v0.4.0.263-android-arm64-x86_64.apk",
+            "ExtrusionExtraction-v0.4.0.264-android-arm64-x86_64.apk",
+            "ExtrusionExtraction-v0.4.0.999-linux.deb",
+        ), includePrereleases = true)?.name)
+    }
+
     @Test fun workflowCodeWins() {
         assertTrue(ReleaseVersion.newer("v1.0", "versionCode 52", "1.0.9", 51))
         assertFalse(ReleaseVersion.newer("v9.0", "versionCode 50", "1.0", 51))
