@@ -6,13 +6,52 @@ internal object ReleaseVersion {
     private val code = Regex("""\bversionCode\s+(\d+)\b""")
     private val build = Regex("""Automated release build\s*[—–-]\s*([0-9]+(?:\.[0-9]+)*)""")
 
-    /** Prefer the central release workflow's build code over a potentially three-part tag. */
-    fun newer(tag: String, body: String, installedName: String?, installedCode: Long): Boolean {
-        val remoteCode = code.find(body)?.groupValues?.get(1)?.toLongOrNull()
-        if (remoteCode != null) return remoteCode > installedCode
-        val candidate = build.find(body)?.groupValues?.get(1) ?: tag
-        return compare(candidate, installedName ?: "") == 1
+    private val grouped = Regex("""(?m)^- ([0-9]+(?:\.[0-9]+){3})\s*$""")
+    private val rolling = Regex("""latest-release-v([0-9]+(?:\.[0-9]+)*)""")
+    private val rollingDebug = Regex("""latest-debug-v([0-9]+(?:\.[0-9]+)*)""")
+    private val exactApkVersion = Regex("""(?<![0-9.])([0-9]+(?:\.[0-9]+){3})(?![0-9.])""")
+
+    data class Candidate(val name: String, val code: Long?)
+
+    /** Resolve exact builds on rolling or grouped releases; ignore unrelated dependency versions. */
+    fun candidate(tag: String, body: String, apkNames: List<String> = emptyList(), includePrereleases: Boolean = false): Candidate? {
+        val tagName = tag.removePrefix("v").removePrefix("V")
+        val debug = rollingDebug.matchEntire(tag)
+        if (debug != null && !includePrereleases) return null
+        val prefix = rolling.matchEntire(tag)?.groupValues?.get(1) ?: debug?.groupValues?.get(1) ?: tagName
+        val names = mutableListOf<String>()
+        if (numeric.matches(tag)) names.add(tagName)
+        build.findAll(body).map { it.groupValues[1] }.filter {
+            it == prefix || it.startsWith("$prefix.")
+        }.forEach { names.add(it) }
+        grouped.findAll(body).map { it.groupValues[1] }.filter {
+            it == prefix || it.startsWith("$prefix.")
+        }.forEach { names.add(it) }
+        // Only APK asset versions on this tag's line count; desktop assets and dependency
+        // versions in arbitrary release notes cannot produce an Android offer.
+        apkNames.filter { it.endsWith(".apk", ignoreCase = true) }
+            .flatMap { name -> exactApkVersion.findAll(name).map { it.groupValues[1] }.toList() }
+            .filter { it == prefix || it.startsWith("$prefix.") }
+            .forEach { names.add(it) }
+        val remoteCode = code.findAll(body).mapNotNull { it.groupValues[1].toLongOrNull() }.maxOrNull()
+        val name = names.maxWithOrNull(Comparator { a, b -> compare(a, b) ?: 0 })
+            ?: if (remoteCode != null && rolling.matches(tag)) prefix else return null
+        return Candidate(name, remoteCode)
     }
+
+    /** Prefer versionCode when published, otherwise use the highest exact numeric build. */
+    fun newer(tag: String, body: String, installedName: String?, installedCode: Long): Boolean {
+        val remote = candidate(tag, body) ?: return false
+        return newer(remote, installedName, installedCode)
+    }
+
+    fun newer(remote: Candidate, installedName: String?, installedCode: Long): Boolean =
+        remote.code?.let { it > installedCode } ?: (compare(remote.name, installedName ?: "") == 1)
+
+    /** Prefer the highest code when both releases report one, else their exact version identity. */
+    fun preferred(a: Candidate, b: Candidate): Boolean =
+        if (a.code != null && b.code != null && a.code != b.code) a.code > b.code
+        else compare(a.name, b.name) == 1
 
     /** Returns null if either version is not a strictly numeric dotted version. */
     fun compare(candidate: String, installed: String): Int? {
