@@ -48,6 +48,23 @@ class ReleaseVersionTest {
         ), includePrereleases = true)?.name)
     }
 
+    @Test fun onlyMatchingChannelAssetsAreExposed() {
+        assertTrue(ReleaseVersion.matchesChannel("latest-debug-v0.8", "App-0.8.1.42-debug.apk", true))
+        assertFalse(ReleaseVersion.matchesChannel("latest-debug-v0.8", "App-0.8.1.42-debug.apk", false))
+        assertFalse(ReleaseVersion.matchesChannel("1.0.0", "App-1.0.0.1-release.apk", true))
+        assertTrue(ReleaseVersion.matchesChannel("latest-v0.7", "App-0.7.1.42-release.apk", false))
+        assertFalse(ReleaseVersion.matchesChannel("1.0.0", "App-1.0.0.1.msi", false))
+        assertEquals("0.7.1.42", ReleaseVersion.candidate("latest-v0.7", "", listOf("App-0.7.1.42-release.apk"))?.name)
+    }
+
+    @Test fun assetMustBelongToAdvertisedBuild() {
+        val older = AzUpdateAsset("App-1.2.3.9-release.apk", "https://github.com/a/b/releases/download/1.2.3/old.apk", "sha256:old", 100, null)
+        val exact = AzUpdateAsset("App-1.2.3.10-release.apk", "https://github.com/a/b/releases/download/1.2.3/new.apk", "sha256:new", 120, null)
+        assertEquals(exact, ReleaseVersion.exactAsset(ReleaseVersion.Candidate("1.2.3.10", null), listOf(older, exact)))
+        assertNull(ReleaseVersion.exactAsset(ReleaseVersion.Candidate("1.2.3.11", null), listOf(older, exact)))
+        assertNull(ReleaseVersion.exactAsset(ReleaseVersion.Candidate("1.2.3.10", null), listOf(exact, exact.copy(name = "Other-1.2.3.10-release.apk"))))
+    }
+
     @Test fun workflowCodeWins() {
         assertTrue(ReleaseVersion.newer("v1.0", "versionCode 52", "1.0.9", 51))
         assertFalse(ReleaseVersion.newer("v9.0", "versionCode 50", "1.0", 51))

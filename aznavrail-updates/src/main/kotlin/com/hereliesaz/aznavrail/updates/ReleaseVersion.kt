@@ -7,8 +7,8 @@ internal object ReleaseVersion {
     private val build = Regex("""Automated release build\s*[—–-]\s*([0-9]+(?:\.[0-9]+)*)""")
 
     private val grouped = Regex("""(?m)^- ([0-9]+(?:\.[0-9]+){3})\s*$""")
-    private val rolling = Regex("""latest-release-v([0-9]+(?:\.[0-9]+)*)""")
-    private val rollingDebug = Regex("""latest-debug-v([0-9]+(?:\.[0-9]+)*)""")
+    private val rolling = Regex("""latest-(?:release-)?v([0-9]+(?:\.[0-9]+)*)""")
+    private val rollingDebug = Regex("""(?:latest-debug-v([0-9]+(?:\.[0-9]+)*)|v([0-9]+(?:\.[0-9]+)*)-debug)""")
     private val exactApkVersion = Regex("""(?<![0-9.])([0-9]+(?:\.[0-9]+){3})(?![0-9.])""")
 
     data class Candidate(val name: String, val code: Long?)
@@ -18,7 +18,7 @@ internal object ReleaseVersion {
         val tagName = tag.removePrefix("v").removePrefix("V")
         val debug = rollingDebug.matchEntire(tag)
         if (debug != null && !includePrereleases) return null
-        val prefix = rolling.matchEntire(tag)?.groupValues?.get(1) ?: debug?.groupValues?.get(1) ?: tagName
+        val prefix = rolling.matchEntire(tag)?.groupValues?.get(1) ?: debug?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() } ?: tagName
         val names = mutableListOf<String>()
         if (numeric.matches(tag)) names.add(tagName)
         build.findAll(body).map { it.groupValues[1] }.filter {
@@ -37,6 +37,24 @@ internal object ReleaseVersion {
         val name = names.maxWithOrNull(Comparator { a, b -> compare(a, b) ?: 0 })
             ?: if (remoteCode != null && rolling.matches(tag)) prefix else return null
         return Candidate(name, remoteCode)
+    }
+
+    /** Keep debug-only publications separate from signed release APKs. */
+    fun matchesChannel(tag: String, name: String, debug: Boolean): Boolean {
+        if (!name.endsWith(".apk", ignoreCase = true)) return false
+        val debugAsset = Regex("""(?:^|[-_.])debug(?:[-_.]|$)""", RegexOption.IGNORE_CASE).containsMatchIn(name)
+        val debugTag = rollingDebug.matches(tag)
+        return if (debug) debugAsset && debugTag else !debugAsset && !debugTag
+    }
+
+    /** Do not hand a downloader a different build from the one advertised. */
+    fun exactAsset(candidate: Candidate, assets: List<AzUpdateAsset>): AzUpdateAsset? {
+        val matches = assets.filter { asset ->
+            exactApkVersion.findAll(asset.name).any { it.groupValues[1] == candidate.name }
+        }
+        if (matches.size == 1) return matches.single()
+        // A legacy release with exactly one unversioned APK can use its tag/body identity.
+        return assets.singleOrNull()?.takeIf { !exactApkVersion.containsMatchIn(it.name) }
     }
 
     /** Prefer versionCode when published, otherwise use the highest exact numeric build. */

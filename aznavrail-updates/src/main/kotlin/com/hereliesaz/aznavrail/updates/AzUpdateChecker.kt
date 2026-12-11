@@ -10,7 +10,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,14 +28,40 @@ fun interface AzPlayUpdateSource {
 /** The install's own distribution channel; another store is never redirected to GitHub. */
 enum class AzUpdateChannel { GITHUB, PLAY, OTHER }
 
+/** Exact GitHub asset metadata. A digest is evidence from GitHub, not a verified download. */
+data class AzUpdateAsset(
+    val name: String,
+    val downloadUrl: String,
+    val digest: String?,
+    val size: Long,
+    val createdAt: String?,
+)
+
+/** A release and the Android assets belonging to that same release. */
+data class AzGitHubRelease(
+    val tag: String,
+    val notes: String,
+    val pageUrl: String,
+    val prerelease: Boolean,
+    val assets: List<AzUpdateAsset>,
+)
+
+/** Result of release discovery for existing application-owned download and verification flows. */
+sealed interface AzGitHubFeed {
+    data class Loaded(val releases: List<AzGitHubRelease>) : AzGitHubFeed
+    data class Failed(val reason: String) : AzGitHubFeed
+    data object Skipped : AzGitHubFeed
+}
+
 /** A headless check result. A failure or skipped check is not evidence of being up to date. */
 sealed interface AzUpdateResult {
     val channel: AzUpdateChannel
 
-    data class Available(
+    data class Available @JvmOverloads constructor(
         override val channel: AzUpdateChannel,
         val offer: AzUpdateOffer,
         val url: String,
+        val asset: AzUpdateAsset? = null,
     ) : AzUpdateResult
     data class UpToDate(override val channel: AzUpdateChannel) : AzUpdateResult
     data class Failed(override val channel: AzUpdateChannel, val reason: String) : AzUpdateResult
@@ -122,51 +150,125 @@ object AzUpdateChecker {
                     finish(AzUpdateResult.Failed(source, "Could not check Google Play"))
                 }
             }
-            AzUpdateChannel.GITHUB -> executor.execute { finish(queryGitHub(app, repository, includePrereleases)) }
+            AzUpdateChannel.GITHUB -> executor.execute { finish(queryGitHub(app, repository, includePrereleases, allowDebug)) }
         }
     }
 
-    private fun queryGitHub(context: Context, repository: String, includePrereleases: Boolean): AzUpdateResult {
-        val channel = AzUpdateChannel.GITHUB
+    /**
+     * Blocking release discovery for an app's existing downloader. Call on an IO thread.
+     * Only GitHub-installed APKs may access this feed. The optional [releaseTag] preserves a
+     * custom rolling-series policy. Drafts, incompatible debug/release channels, and URLs
+     * outside the exact repository are rejected. This never downloads or installs an APK.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun readGitHubReleases(
+        context: Context,
+        repository: String,
+        includePrereleases: Boolean = false,
+        allowDebug: Boolean = false,
+        releaseTag: String? = null,
+    ): AzGitHubFeed {
+        require(repositoryPattern.matches(repository) && repository.split('/').none { it == "." || it == ".." })
+        require(releaseTag == null || Regex("[A-Za-z0-9_.-]+").matches(releaseTag) && releaseTag !in setOf(".", ".."))
+        if (channel(context) != AzUpdateChannel.GITHUB) return AzGitHubFeed.Skipped
+        val debug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (debug && !allowDebug) return AzGitHubFeed.Skipped
         return try {
-            @Suppress("DEPRECATION")
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            @Suppress("DEPRECATION")
-            val installedCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-            // Recent releases include patch-group tags and exact build tags; a desktop-only release
-            // must not hide a newer Android release or offer an unusable installer.
-            val connection = URL("https://api.github.com/repos/$repository/releases?per_page=30").openConnection() as HttpURLConnection
+            val suffix = if (releaseTag == null) "releases?per_page=30" else "releases/tags/$releaseTag"
+            val connection = URL("https://api.github.com/repos/$repository/$suffix").openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 10000
                 connection.readTimeout = 10000
                 connection.setRequestProperty("Accept", "application/vnd.github+json")
                 if (connection.responseCode != 200) {
-                    return AzUpdateResult.Failed(channel, "GitHub answered ${connection.responseCode}")
+                    return AzGitHubFeed.Failed("GitHub answered ${connection.responseCode}")
                 }
-                val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-                var best: ReleaseVersion.Candidate? = null
-                var offer: AzUpdateResult.Available? = null
+                val body = connection.inputStream.use { stream ->
+                    val out = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        check(out.size() + count <= 8 * 1024 * 1024) { "GitHub release feed is too large" }
+                        out.write(buffer, 0, count)
+                    }
+                    out.toString("UTF-8")
+                }
+                val releases = if (releaseTag == null) JSONArray(body)
+                    else JSONArray().put(org.json.JSONObject(body))
+                val result = mutableListOf<AzGitHubRelease>()
                 for (i in 0 until releases.length()) {
                     val release = releases.optJSONObject(i) ?: continue
-                    if (release.optBoolean("draft") || (!includePrereleases && release.optBoolean("prerelease"))) continue
-                    val assets = release.optJSONArray("assets") ?: continue
-                    val apkNames = (0 until assets.length()).mapNotNull { assets.optJSONObject(it)?.optString("name") }
-                        .filter { it.endsWith(".apk", ignoreCase = true) }
-                    if (apkNames.isEmpty()) continue
+                    val prerelease = release.optBoolean("prerelease")
+                    if (release.optBoolean("draft") || (!includePrereleases && prerelease)) continue
                     val tag = release.optString("tag_name")
-                    val notes = release.optString("body")
-                    val candidate = ReleaseVersion.candidate(tag, notes, apkNames, includePrereleases) ?: continue
-                    val url = release.optString("html_url")
-                    if (!url.startsWith("https://github.com/$repository/releases/", ignoreCase = true)) continue
-                    if (!ReleaseVersion.newer(candidate, info.versionName, installedCode)) continue
-                    if (best == null || ReleaseVersion.preferred(candidate, best)) {
-                        best = candidate
-                        offer = AzUpdateResult.Available(channel, AzUpdateOffer(candidate.name, notes), url)
+                    val page = release.optString("html_url")
+                    if (!trustedReleaseUrl(page, repository, "tag/")) continue
+                    val assets = release.optJSONArray("assets") ?: continue
+                    val selected = (0 until assets.length()).mapNotNull { index ->
+                        val asset = assets.optJSONObject(index) ?: return@mapNotNull null
+                        val name = asset.optString("name")
+                        val url = asset.optString("browser_download_url")
+                        if (!ReleaseVersion.matchesChannel(tag, name, debug) ||
+                            !trustedReleaseUrl(url, repository, "download/")) return@mapNotNull null
+                        AzUpdateAsset(
+                            name, url, asset.optString("digest").takeIf { it.isNotBlank() && it != "null" },
+                            asset.optLong("size", -1L),
+                            asset.optString("created_at").takeIf { it.isNotBlank() && it != "null" },
+                        )
                     }
+                    if (selected.isNotEmpty()) result.add(AzGitHubRelease(
+                        tag, release.optString("body"), page, prerelease, selected,
+                    ))
                 }
-                offer ?: AzUpdateResult.UpToDate(channel)
+                AzGitHubFeed.Loaded(result)
             } finally { connection.disconnect() }
+        } catch (_: Exception) {
+            AzGitHubFeed.Failed("Could not check GitHub")
+        }
+    }
+
+    private fun trustedReleaseUrl(url: String, repository: String, kind: String): Boolean =
+        try {
+            val uri = URI(url)
+            uri.scheme.equals("https", ignoreCase = true) &&
+                uri.host.equals("github.com", ignoreCase = true) &&
+                uri.rawUserInfo == null && uri.port == -1 &&
+                uri.rawPath.startsWith("/$repository/releases/$kind", ignoreCase = true) &&
+                uri.normalize().rawPath == uri.rawPath
+        } catch (_: Exception) { false }
+
+    private fun queryGitHub(context: Context, repository: String, includePrereleases: Boolean, allowDebug: Boolean): AzUpdateResult {
+        val channel = AzUpdateChannel.GITHUB
+        return try {
+            @Suppress("DEPRECATION")
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            @Suppress("DEPRECATION")
+            val installedCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+            when (val feed = readGitHubReleases(context, repository, includePrereleases, allowDebug)) {
+                is AzGitHubFeed.Failed -> AzUpdateResult.Failed(channel, feed.reason)
+                AzGitHubFeed.Skipped -> AzUpdateResult.Skipped(channel)
+                is AzGitHubFeed.Loaded -> {
+                    var best: ReleaseVersion.Candidate? = null
+                    var offer: AzUpdateResult.Available? = null
+                    for (release in feed.releases) {
+                        val candidate = ReleaseVersion.candidate(
+                            release.tag, release.notes, release.assets.map { it.name }, includePrereleases,
+                        ) ?: continue
+                        if (!ReleaseVersion.newer(candidate, info.versionName, installedCode)) continue
+                        if (best == null || ReleaseVersion.preferred(candidate, best)) {
+                            best = candidate
+                            offer = AzUpdateResult.Available(
+                                channel, AzUpdateOffer(candidate.name, release.notes), release.pageUrl,
+                                ReleaseVersion.exactAsset(candidate, release.assets),
+                            )
+                        }
+                    }
+                    offer ?: AzUpdateResult.UpToDate(channel)
+                }
+            }
         } catch (_: Exception) {
             AzUpdateResult.Failed(channel, "Could not check GitHub")
         }

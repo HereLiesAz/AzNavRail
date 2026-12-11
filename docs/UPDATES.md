@@ -29,6 +29,18 @@ debug tags and never checks Play or other stores. Existing headless UIs can opt 
 APKs retain the default suppression; a versioned filename alone is not sufficient evidence
 that the installed APK declares that version.
 
+## Existing APK downloaders
+
+`AzUpdateResult.Available.asset` supplies a matching APK's name, official download URL,
+GitHub digest, size and creation timestamp when a unique asset matches the offered version.
+A null asset is not permission to choose an arbitrary APK. Apps with custom asset names,
+version-code rules, or rolling-series policies can call `readGitHubReleases` on an IO thread
+and select from the typed, repository-validated Android assets (optionally requesting their
+specific release tag). Both APIs separate debug and signed-release channels, honor the
+prerelease opt-in, and refuse Play/other-store APK feeds. These are discovery APIs only:
+existing APK checksum, package identity, version code, signature, and installer checks
+must remain in the application. A GitHub digest alone does not prove the signer.
+
 ## Reliable artifact repository
 
 The dedicated `Publish Android update libraries` workflow tests and publishes both standalone modules into the public Maven repository at `https://raw.githubusercontent.com/HereLiesAz/AzNavRail/update-maven/`. Use a successfully published numeric release tag (for example, `12.5`) as the version, or a full source commit SHA for development builds. The workflow publishes stable numeric release tags and backfills the latest stable tag when main is published. The publication branch retains previous versions. This avoids requiring consumers to trigger an on-demand JitPack build. Existing navigation artifacts and JitPack coordinates are unchanged.
